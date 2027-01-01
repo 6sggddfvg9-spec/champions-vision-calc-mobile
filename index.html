@@ -223,6 +223,7 @@ function calcDamage(atk,def,moveName,field,defSideKey){
   d=Math.floor(d*(85+r)/100);
   if(af.types.includes(mt))d=Math.floor(d*(atk.ability==="てきおうりょく"?2:1.5));
   d=Math.floor(d*eff);
+  if(atk.ability==="こんじょう"&&atk.status&&phys)d=Math.floor(d*1.5);
   if(phys&&atk.status==="burn"&&atk.ability!=="こんじょう")d=Math.floor(d*.5);
   const walls=field.walls[defSideKey]||{};const wallOn=phys?(walls.reflect||walls.aurora):(walls.light||walls.aurora);
   if(wallOn&&!field.crit)d=Math.floor(d*(field.rule==="double"?.66:.5));
@@ -388,10 +389,12 @@ async function analyzeBlob(blob){let dataUrl;try{dataUrl=await blobToResizedData
  const chain=[...new Set([...(savedModel&&savedModel!=="auto"&&savedModel!=="gemini-3.8-flash"?[savedModel]:[]),"gemini-3.5-flash-lite","gemini-3.5-flash","gemini-3.8-flash"])];
  const prompt=`これはポケモンチャンピオンズの対戦画面です。画面に見えるものだけを抽出し、推測できない項目はnullにしてください。
 自分は基本左下、相手は基本右上ですが、レイアウトと名前プレートを優先して判断してください。HPは数値表示があればそれを、なければゲージ割合を推定し、hp_sourceに"number"か"gauge"を入れてください。
-天候・フィールド・壁は画面表示やアイコンから分かる場合のみ。ポケモン名は日本語名を優先し、メガシンカ中ならis_mega=true。信頼度confidenceは0-1。`;
+天候は背景の空・雨や砂のエフェクト・天候アイコン・メッセージ文から判断し、weatherには「晴れ」「雨」「砂嵐」「雪」「なし」のどれか1つを必ず入れてください（分からなければ「なし」）。
+状態異常は名前プレート付近のアイコンや文字（やけど／どく／もうどく／まひ／ねむり／こおり）を読み、self.statusとopponent.statusにその日本語名を入れてください。無ければ「なし」。
+フィールド・壁は画面表示やアイコンから分かる場合のみ。ポケモン名は日本語名を優先し、メガシンカ中ならis_mega=true。信頼度confidenceは0-1。`;
  const schema={type:"OBJECT",properties:{
-  self:{type:"OBJECT",properties:{name:{type:"STRING",nullable:true},is_mega:{type:"BOOLEAN",nullable:true},hp_pct:{type:"NUMBER",nullable:true},hp_source:{type:"STRING",nullable:true}}},
-  opponent:{type:"OBJECT",properties:{name:{type:"STRING",nullable:true},is_mega:{type:"BOOLEAN",nullable:true},hp_pct:{type:"NUMBER",nullable:true},hp_source:{type:"STRING",nullable:true}}},
+  self:{type:"OBJECT",properties:{name:{type:"STRING",nullable:true},is_mega:{type:"BOOLEAN",nullable:true},hp_pct:{type:"NUMBER",nullable:true},hp_source:{type:"STRING",nullable:true},status:{type:"STRING",nullable:true}}},
+  opponent:{type:"OBJECT",properties:{name:{type:"STRING",nullable:true},is_mega:{type:"BOOLEAN",nullable:true},hp_pct:{type:"NUMBER",nullable:true},hp_source:{type:"STRING",nullable:true},status:{type:"STRING",nullable:true}}},
   rule:{type:"STRING",nullable:true},weather:{type:"STRING",nullable:true},terrain:{type:"STRING",nullable:true},
   walls_self:{type:"ARRAY",items:{type:"STRING"}},walls_opponent:{type:"ARRAY",items:{type:"STRING"}},
   confidence:{type:"NUMBER",nullable:true},notes:{type:"STRING",nullable:true}}};
@@ -424,7 +427,8 @@ function applyVision(out){const warns=[];
    else{const preset={name:p[0],mega:"",ability:p[4],item:p[5],nature:"まじめ",sp:[2,32,0,0,0,32],moves:[...p[6]],hpPct:100};state[key]=blankSide(preset)}
    if(data.is_mega){const mk=Object.keys(MEGA).find(k=>(MEGA[k].of||k)===p[0]);if(mk){state[key].mega=mk;state[key].ability=MEGA[mk].ability}else warns.push(p[0]+"のメガデータ未登録")}
   }else if(data.name)warns.push("未登録ポケモン: "+data.name+"（手動で選択してください）");
-  if(data.hp_pct!=null)state[key].hpPct=Math.max(0,Math.min(100,Math.round(data.hp_pct)))};
+  if(data.hp_pct!=null)state[key].hpPct=Math.max(0,Math.min(100,Math.round(data.hp_pct)));
+  if(data.status!=null)state[key].status=/やけど|burn/i.test(data.status)?"burn":/どく|まひ|ねむり|こおり|poison|paral|sleep|frozen/i.test(data.status)?"other":""};
  apply("self",out.self);apply("opp",out.opponent);
  if(out.rule)state.field.rule=/ダブル|double/i.test(out.rule)?"double":"single";
  const wmap={"晴れ":"sun","ひざし":"sun","雨":"rain","砂":"sand","雪":"snow","あられ":"snow"};
@@ -434,7 +438,7 @@ function applyVision(out){const warns=[];
  const wallSet=(arr)=>({reflect:!!arr?.some(x=>x.includes("リフレクター")),light:!!arr?.some(x=>x.includes("ひかりのかべ")),aurora:!!arr?.some(x=>x.includes("オーロラ"))});
  state.field.walls={self:wallSet(out.walls_self),opp:wallSet(out.walls_opponent)};
  renderSides();
- setStatus(`解析を反映しました（信頼度 ${out.confidence??"不明"}）。${out.notes||""} ${warns.join(" / ")} 相手の型は仮定なので必要なら修正してください。`,warns.length?"err":"ok")}
+ setStatus(`解析を反映しました（信頼度 ${out.confidence??"不明"}）。天候:${{sun:"晴れ",rain:"雨",sand:"砂嵐",snow:"雪"}[state.field.weather]||"なし"} 自分:${state.self.status==="burn"?"やけど":state.self.status?"状態異常":"正常"} 相手:${state.opp.status==="burn"?"やけど":state.opp.status?"状態異常":"正常"}。${out.notes||""} ${warns.join(" / ")} 相手の型は仮定なので必要なら修正してください。`,warns.length?"err":"ok")}
 // PiP
 function drawCard(){const c=$("pipc"),x=c.getContext("2d");x.fillStyle="#0b1020";x.fillRect(0,0,720,900);
  x.fillStyle="#ffd84d";x.font="bold 34px sans-serif";x.fillText("Champions Vision Calc",28,48);

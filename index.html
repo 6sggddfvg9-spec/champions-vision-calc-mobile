@@ -365,9 +365,9 @@ $("clear-key").onclick=()=>{localStorage.removeItem("cvc-apikey");$("apikey").va
 // 画像処理・Gemini解析
 async function blobToResizedDataURL(blob){const bmp=await createImageBitmap(blob).catch(()=>null);let img=bmp;
  if(!img){img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(blob)})}
- const w=img.width,h=img.height,scale=Math.min(1,896/Math.max(w,h));
+ const w=img.width,h=img.height,scale=Math.min(1,1152/Math.max(w,h));
  const c=document.createElement("canvas");c.width=Math.round(w*scale);c.height=Math.round(h*scale);
- c.getContext("2d").drawImage(img,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.78)}
+ c.getContext("2d").drawImage(img,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.85)}
 function showPasteFallback(msg){$("pastewrap").style.display="block";setStatus(msg+" 長押しペースト枠か画像選択を使ってください。","err");$("pastebox").focus()}
 $("btn-paste").onclick=async()=>{ // ユーザージェスチャ内で呼ぶ
  if(!window.isSecureContext){showPasteFallback("HTTPSでないためクリップボードを読めません。");return}
@@ -390,7 +390,7 @@ async function analyzeBlob(blob){let dataUrl;try{dataUrl=await blobToResizedData
  const prompt=`これはポケモンチャンピオンズの対戦画面です。画面に見えるものだけを抽出し、推測できない項目はnullにしてください。
 自分は基本左下、相手は基本右上ですが、レイアウトと名前プレートを優先して判断してください。HPは数値表示があればそれを、なければゲージ割合を推定し、hp_sourceに"number"か"gauge"を入れてください。
 天候は背景の空・雨や砂のエフェクト・天候アイコン・メッセージ文から判断し、weatherには「晴れ」「雨」「砂嵐」「雪」「なし」のどれか1つを必ず入れてください（分からなければ「なし」）。
-状態異常は名前プレート付近のアイコンや文字（やけど／どく／もうどく／まひ／ねむり／こおり）を読み、self.statusとopponent.statusにその日本語名を入れてください。無ければ「なし」。
+状態異常は名前プレートやHPゲージの横にある小さな色付きアイコン・略字を注意深く読み（やけど=赤系、どく=紫系、まひ=黄系、ねむり・こおり=青系の表示が多い）、self.statusとopponent.statusにその日本語名を入れてください。無ければ「なし」。
 フィールド・壁は画面表示やアイコンから分かる場合のみ。ポケモン名は日本語名を優先し、メガシンカ中ならis_mega=true。信頼度confidenceは0-1。`;
  const schema={type:"OBJECT",properties:{
   self:{type:"OBJECT",properties:{name:{type:"STRING",nullable:true},is_mega:{type:"BOOLEAN",nullable:true},hp_pct:{type:"NUMBER",nullable:true},hp_source:{type:"STRING",nullable:true},status:{type:"STRING",nullable:true}}},

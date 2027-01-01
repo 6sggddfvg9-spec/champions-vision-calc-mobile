@@ -367,7 +367,12 @@ async function blobToResizedDataURL(blob){const bmp=await createImageBitmap(blob
  if(!img){img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(blob)})}
  const w=img.width,h=img.height,scale=Math.min(1,1152/Math.max(w,h));
  const c=document.createElement("canvas");c.width=Math.round(w*scale);c.height=Math.round(h*scale);
- c.getContext("2d").drawImage(img,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.85)}
+ c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+ const crop=(x0,y0,x1,y1)=>{const cc=document.createElement("canvas");const cw=Math.round(w*(x1-x0)),ch=Math.round(h*(y1-y0));
+  cc.width=cw*2;cc.height=ch*2;const g=cc.getContext("2d");g.imageSmoothingEnabled=true;
+  g.drawImage(img,w*x0,h*y0,cw,ch,0,0,cc.width,cc.height);return cc.toDataURL("image/jpeg",.88)};
+ // 名前プレート拡大: 自分=左下、相手=右上（状態異常バッジはプレート上辺・名前の左）
+ return{full:c.toDataURL("image/jpeg",.85),self:crop(0,.70,.38,1),opp:crop(.60,0,1,.28)}}
 function showPasteFallback(msg){$("pastewrap").style.display="block";setStatus(msg+" 長押しペースト枠か画像選択を使ってください。","err");$("pastebox").focus()}
 $("btn-paste").onclick=async()=>{ // ユーザージェスチャ内で呼ぶ
  if(!window.isSecureContext){showPasteFallback("HTTPSでないためクリップボードを読めません。");return}
@@ -381,8 +386,8 @@ $("btn-paste").onclick=async()=>{ // ユーザージェスチャ内で呼ぶ
 $("pastebox").addEventListener("paste",async e=>{const f=[...(e.clipboardData||{}).files||[]][0]||[...(e.clipboardData||{}).items||[]].find(i=>i.type.startsWith("image/"))?.getAsFile();
  e.preventDefault();if(f)await analyzeBlob(f);else setStatus("貼り付けられた画像が見つかりません。","err")});
 $("file").onchange=async e=>{if(e.target.files[0])await analyzeBlob(e.target.files[0])};
-async function analyzeBlob(blob){let dataUrl;try{dataUrl=await blobToResizedDataURL(blob)}catch(e){setStatus("画像を読み込めませんでした。","err");return}
- $("preview").src=dataUrl;$("preview").style.display="block";
+async function analyzeBlob(blob){let imgs;try{imgs=await blobToResizedDataURL(blob)}catch(e){setStatus("画像を読み込めませんでした。","err");return}
+ const dataUrl=imgs.full;$("preview").src=dataUrl;$("preview").style.display="block";
  const key=(localStorage.getItem("cvc-apikey")||"").trim();
  if(!key){setStatus("Gemini APIキーが未設定です。設定タブで入力してください（画像プレビューは表示済み）。","err");switchTab("settings");return}
  const savedModel=(localStorage.getItem("cvc-model")||"auto").trim();
@@ -390,7 +395,7 @@ async function analyzeBlob(blob){let dataUrl;try{dataUrl=await blobToResizedData
  const prompt=`これはポケモンチャンピオンズの対戦画面です。画面に見えるものだけを抽出し、推測できない項目はnullにしてください。
 自分は基本左下、相手は基本右上ですが、レイアウトと名前プレートを優先して判断してください。HPは数値表示があればそれを、なければゲージ割合を推定し、hp_sourceに"number"か"gauge"を入れてください。
 天候は背景の空・雨や砂のエフェクト・天候アイコン・メッセージ文から判断し、weatherには「晴れ」「雨」「砂嵐」「雪」「なし」のどれか1つを必ず入れてください（分からなければ「なし」）。
-状態異常は名前プレートやHPゲージの横にある小さな色付きアイコン・略字を注意深く読み（やけど=赤系、どく=紫系、まひ=黄系、ねむり・こおり=青系の表示が多い）、self.statusとopponent.statusにその日本語名を入れてください。無ければ「なし」。
+状態異常は、名前プレートの上辺・名前の左に重なる丸いバッジで表示されます（炎のアイコン=やけど、紫の泡・髑髏=どく／もうどく、黄色い稲妻=まひ、Zzz=ねむり、雪の結晶=こおり）。画像2・画像3の拡大プレートでバッジの有無を必ず確認し、self.statusとopponent.statusにその日本語名を入れてください。無ければ「なし」。
 フィールド・壁は画面表示やアイコンから分かる場合のみ。ポケモン名は日本語名を優先し、メガシンカ中ならis_mega=true。信頼度confidenceは0-1。`;
  const schema={type:"OBJECT",properties:{
   self:{type:"OBJECT",properties:{name:{type:"STRING",nullable:true},is_mega:{type:"BOOLEAN",nullable:true},hp_pct:{type:"NUMBER",nullable:true},hp_source:{type:"STRING",nullable:true},status:{type:"STRING",nullable:true}}},
@@ -406,7 +411,7 @@ async function analyzeBlob(blob){let dataUrl;try{dataUrl=await blobToResizedData
   const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),25000);
   try{const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
    method:"POST",signal:ctrl.signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},
-   body:JSON.stringify({contents:[{parts:[{text:prompt},{inlineData:{mimeType:"image/jpeg",data:dataUrl.split(",")[1]}}]}],
+   body:JSON.stringify({contents:[{parts:[{text:prompt},{text:"画像1: 対戦画面全体"},{inlineData:{mimeType:"image/jpeg",data:imgs.full.split(",")[1]}},{text:"画像2: 自分の名前プレート拡大（左下）"},{inlineData:{mimeType:"image/jpeg",data:imgs.self.split(",")[1]}},{text:"画像3: 相手の名前プレート拡大（右上）"},{inlineData:{mimeType:"image/jpeg",data:imgs.opp.split(",")[1]}}]}],
     generationConfig:{responseMimeType:"application/json",responseSchema:schema,temperature:0,maxOutputTokens:1024}})});
    clearTimeout(timer);
    if(res.status===401||res.status===403){clearInterval(tick);setStatus("APIキーが無効か権限がありません（"+res.status+"）。設定タブでキーを確認してください。","err");return}

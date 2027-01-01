@@ -58,7 +58,7 @@ canvas#pipc{display:none}.small{font-size:12px;color:var(--mut);line-height:1.55
  <div class="row"><button id="party-import-btn">取り込む</button></div><div id="party-import-status" class="small"></div></div></section>
 <section id="tab-settings" class="tab"><div class="card"><h2>設定</h2>
  <label>Gemini APIキー（この端末のlocalStorageのみ）</label><input id="apikey" type="password" autocomplete="off" placeholder="AIza... / AQ....">
- <label>モデル名</label><input id="model" value="gemini-3.8-flash">
+ <label>モデル名（auto=高速モデルから自動で試行）</label><input id="model" value="auto">
  <div class="row"><button class="pri" id="save-settings">保存</button><button id="clear-key">キーを削除</button></div>
  <p class="small">キーはコードに埋め込まず、中継サーバーにも送りません。Gemini APIへ直接送信します。共有端末では使わないでください。Google AI Studioでキーを発行し、利用上限も設定しておくのが安全です。</p>
  <div id="settings-status" class="small"></div></div></section>
@@ -358,15 +358,15 @@ $("btn-demo").onclick=()=>{state.self=blankSide(party[1]);state.opp=blankSide({n
  state.field={rule:"single",weather:"",terrain:"",crit:0,walls:{self:{},opp:{}}};renderSides();setStatus("デモ盤面を読み込みました（相手のとつげきチョッキ等は仮定）。","ok")};
 function setStatus(msg,cls){$("status").innerHTML=`<span class="${cls||""}">${msg}</span>`}
 // 設定
-$("apikey").value=localStorage.getItem("cvc-apikey")||"";$("model").value=localStorage.getItem("cvc-model")||"gemini-3.8-flash";
-$("save-settings").onclick=()=>{localStorage.setItem("cvc-apikey",$("apikey").value.trim());localStorage.setItem("cvc-model",$("model").value.trim()||"gemini-3.8-flash");$("settings-status").textContent="保存しました。"};
+$("apikey").value=localStorage.getItem("cvc-apikey")||"";$("model").value=localStorage.getItem("cvc-model")||"auto";
+$("save-settings").onclick=()=>{localStorage.setItem("cvc-apikey",$("apikey").value.trim());localStorage.setItem("cvc-model",$("model").value.trim()||"auto");$("settings-status").textContent="保存しました。"};
 $("clear-key").onclick=()=>{localStorage.removeItem("cvc-apikey");$("apikey").value="";$("settings-status").textContent="削除しました。"};
 // 画像処理・Gemini解析
 async function blobToResizedDataURL(blob){const bmp=await createImageBitmap(blob).catch(()=>null);let img=bmp;
  if(!img){img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(blob)})}
- const w=img.width,h=img.height,scale=Math.min(1,1024/Math.max(w,h));
+ const w=img.width,h=img.height,scale=Math.min(1,896/Math.max(w,h));
  const c=document.createElement("canvas");c.width=Math.round(w*scale);c.height=Math.round(h*scale);
- c.getContext("2d").drawImage(img,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.82)}
+ c.getContext("2d").drawImage(img,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.78)}
 function showPasteFallback(msg){$("pastewrap").style.display="block";setStatus(msg+" 長押しペースト枠か画像選択を使ってください。","err");$("pastebox").focus()}
 $("btn-paste").onclick=async()=>{ // ユーザージェスチャ内で呼ぶ
  if(!window.isSecureContext){showPasteFallback("HTTPSでないためクリップボードを読めません。");return}
@@ -384,8 +384,8 @@ async function analyzeBlob(blob){let dataUrl;try{dataUrl=await blobToResizedData
  $("preview").src=dataUrl;$("preview").style.display="block";
  const key=(localStorage.getItem("cvc-apikey")||"").trim();
  if(!key){setStatus("Gemini APIキーが未設定です。設定タブで入力してください（画像プレビューは表示済み）。","err");switchTab("settings");return}
- const model=(localStorage.getItem("cvc-model")||"gemini-3.8-flash").trim();
- setStatus("Geminiで解析中…");
+ const savedModel=(localStorage.getItem("cvc-model")||"auto").trim();
+ const chain=[...new Set([...(savedModel&&savedModel!=="auto"&&savedModel!=="gemini-3.8-flash"?[savedModel]:[]),"gemini-3.5-flash-lite","gemini-3.5-flash","gemini-3.8-flash"])];
  const prompt=`これはポケモンチャンピオンズの対戦画面です。画面に見えるものだけを抽出し、推測できない項目はnullにしてください。
 自分は基本左下、相手は基本右上ですが、レイアウトと名前プレートを優先して判断してください。HPは数値表示があればそれを、なければゲージ割合を推定し、hp_sourceに"number"か"gauge"を入れてください。
 天候・フィールド・壁は画面表示やアイコンから分かる場合のみ。ポケモン名は日本語名を優先し、メガシンカ中ならis_mega=true。信頼度confidenceは0-1。`;
@@ -395,17 +395,26 @@ async function analyzeBlob(blob){let dataUrl;try{dataUrl=await blobToResizedData
   rule:{type:"STRING",nullable:true},weather:{type:"STRING",nullable:true},terrain:{type:"STRING",nullable:true},
   walls_self:{type:"ARRAY",items:{type:"STRING"}},walls_opponent:{type:"ARRAY",items:{type:"STRING"}},
   confidence:{type:"NUMBER",nullable:true},notes:{type:"STRING",nullable:true}}};
- const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),30000);
- try{const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
-  method:"POST",signal:ctrl.signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},
-  body:JSON.stringify({contents:[{parts:[{text:prompt},{inlineData:{mimeType:"image/jpeg",data:dataUrl.split(",")[1]}}]}],
-   generationConfig:{responseMimeType:"application/json",responseSchema:schema,temperature:0}})});
-  clearTimeout(timer);
-  if(!res.ok){const t=await res.text();throw new Error(res.status===401||res.status===403?"APIキーが無効か権限がありません（"+res.status+"）":res.status===429?"利用上限に達しました（429）。少し待つか上限を確認してください":"Gemini APIエラー "+res.status+" "+t.slice(0,200))}
-  const json=await res.json();const text=json?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("");
-  let out;try{out=JSON.parse(text)}catch(e){throw new Error("解析結果のJSONパースに失敗しました。もう一度試してください。")}
-  applyVision(out);
- }catch(e){clearTimeout(timer);setStatus(e.name==="AbortError"?"解析がタイムアウトしました（30秒）。通信環境を確認してください。":"解析失敗: "+e.message,"err")}}
+ const started=Date.now();
+ const tick=setInterval(()=>{const el=$("status");if(el&&el.textContent.includes("解析中"))setStatus(`Geminiで解析中… ${Math.round((Date.now()-started)/1000)}秒`)},1000);
+ let lastErr=null;
+ for(const model of chain){
+  setStatus(`Geminiで解析中…（${model}）`);
+  const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),25000);
+  try{const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
+   method:"POST",signal:ctrl.signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},
+   body:JSON.stringify({contents:[{parts:[{text:prompt},{inlineData:{mimeType:"image/jpeg",data:dataUrl.split(",")[1]}}]}],
+    generationConfig:{responseMimeType:"application/json",responseSchema:schema,temperature:0,maxOutputTokens:1024}})});
+   clearTimeout(timer);
+   if(res.status===401||res.status===403){clearInterval(tick);setStatus("APIキーが無効か権限がありません（"+res.status+"）。設定タブでキーを確認してください。","err");return}
+   if(!res.ok){const t=await res.text();lastErr=new Error(model+" エラー "+res.status+" "+t.slice(0,120));continue}
+   const json=await res.json();const text=json?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("");
+   let out;try{out=JSON.parse(text)}catch(e){lastErr=new Error(model+" の結果JSONパース失敗");continue}
+   clearInterval(tick);applyVision(out);return;
+  }catch(e){clearTimeout(timer);lastErr=e.name==="AbortError"?new Error(model+" タイムアウト（25秒）"):e;continue}
+ }
+ clearInterval(tick);
+ setStatus("解析できませんでした（全モデル試行済み）。"+(lastErr?lastErr.message:"")+" 少し待って再試行してください。","err")}
 function findPokeLoose(name){if(!name)return null;let n=String(name).replace(/^メガ/,"").trim();
  return pokeByName(n)||POKEMON.find(p=>n.includes(p[0])||p[0].includes(n))||null}
 function applyVision(out){const warns=[];

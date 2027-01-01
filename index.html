@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1020"><title>Champions Vision Calc Mobile</title>
+<style>
+:root{--bg:#0b1020;--card:#171e33;--card2:#202945;--tx:#f5f7ff;--mut:#aeb9d6;--acc:#ffd84d;--ok:#37e08b;--warn:#ffb84d;--bad:#ff6b7a;--line:#39466e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;padding-bottom:calc(132px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:#0b1020f2;padding:calc(10px + env(safe-area-inset-top)) 14px 8px;border-bottom:1px solid var(--line)}
+h1{font-size:19px;margin:0}h2{font-size:16px;margin:14px 0 8px}h3{margin:8px 0}.sub{color:var(--mut);font-size:12px}
+main{padding:10px;max-width:980px;margin:auto}.tab{display:none}.tab.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:640px){.grid{grid-template-columns:1fr}}
+label{display:block;font-size:12px;color:var(--mut);margin:8px 0 3px}
+select,input,textarea{width:100%;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#0e1530;color:var(--tx);padding:9px;font-size:16px}
+button{min-height:44px;border:0;border-radius:11px;padding:10px 13px;font-size:15px;font-weight:700;background:var(--card2);color:var(--tx);touch-action:manipulation}
+button.pri{background:var(--acc);color:#171200}button:active{transform:scale(.98)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
+.sp{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}.sp input{padding:7px 2px;text-align:center}
+.moves{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.res{border-top:1px solid var(--line);padding:9px 0}.res b{font-size:16px}.pct{color:var(--acc);font-weight:800}
+.ko{display:inline-block;border-radius:999px;padding:2px 8px;font-weight:800;font-size:13px;background:#334}.ko1{background:#7a1220;color:#fff}.kor{background:#8a4b00;color:#fff}.ko2{background:#14532d;color:#fff}.ko3{background:#26365f;color:#dbe7ff}
+.note{color:var(--warn);font-size:12px}.err{color:var(--bad);white-space:pre-wrap}.ok{color:var(--ok)}
+nav.tabs{position:fixed;left:0;right:0;bottom:calc(62px + env(safe-area-inset-bottom));z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:#111936;border-top:1px solid var(--line)}
+nav.tabs button{border-radius:0;background:transparent;font-size:13px}nav.tabs button.on{color:var(--acc);box-shadow:inset 0 3px var(--acc)}
+#actionbar{position:fixed;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#080d1df5;border-top:1px solid var(--line)}
+#pastebox{border:2px dashed var(--acc);border-radius:12px;padding:18px;text-align:center;background:#1c2442}
+#preview{max-width:100%;border-radius:10px;display:none;margin-top:8px}
+.modal{display:none;position:fixed;inset:0;z-index:20;background:#000c;padding:18px;overflow:auto}.modal.on{display:block}.modal img{width:100%;border-radius:12px}
+video#pipv{position:fixed;width:2px;height:2px;opacity:.01;pointer-events:none;left:0;bottom:0}
+canvas#pipc{display:none}.small{font-size:12px;color:var(--mut);line-height:1.55}li{margin:6px 0;line-height:1.55}
+.chk{display:flex;gap:8px;align-items:center;min-height:44px}.chk input{width:22px;min-height:22px}
+@media(orientation:landscape) and (max-height:500px){body{padding-bottom:calc(112px + env(safe-area-inset-bottom))}header{position:static}}
+</style></head><body>
+<header><h1>Champions Vision Calc</h1><div class="sub">画面解析＋ダメージ計算（相手の型は仮定です）</div></header>
+<main>
+<section id="tab-board" class="tab on">
+ <div class="card"><h2>解析</h2><div id="status" class="small">スクショをコピーして下の「貼付して即解析」を押してください。</div>
+ <div id="pastewrap" style="display:none"><div id="pastebox" tabindex="0" contenteditable="true">ここを長押し →「ペースト」<br><span class="small">または下から画像を選択</span></div>
+ <label>画像ファイル<input id="file" type="file" accept="image/*"></label></div>
+ <img id="preview" alt="解析するスクリーンショット"></div>
+ <div class="card"><h2>場の状態</h2><div class="grid">
+  <div><label>ルール</label><select id="rule"><option value="single">シングル</option><option value="double">ダブル</option></select></div>
+  <div><label>天候</label><select id="weather"><option value="">なし</option><option value="sun">晴れ</option><option value="rain">雨</option><option value="sand">砂嵐</option><option value="snow">雪</option></select></div>
+  <div><label>フィールド</label><select id="terrain"><option value="">なし</option><option value="electric">エレキ</option><option value="grassy">グラス</option><option value="misty">ミスト</option><option value="psychic">サイコ</option></select></div>
+  <div><label>急所として計算</label><select id="crit"><option value="0">通常</option><option value="1">急所</option></select></div>
+ </div>
+ <div class="grid"><div><h3>自分側の壁</h3><div id="walls-self"></div></div><div><h3>相手側の壁</h3><div id="walls-opp"></div></div></div></div>
+ <div class="grid"><div class="card" id="side-self"></div><div class="card" id="side-opp"></div></div>
+ <div class="grid"><div class="card"><h2>自分 → 相手</h2><div id="res-self"></div></div>
+ <div class="card"><h2>相手 → 自分</h2><div id="res-opp"></div></div></div>
+ <p class="note" id="unsupported"></p>
+</section>
+<section id="tab-party" class="tab"><div class="card"><h2>マイパーティ（最大6体）</h2>
+ <div id="party-list"></div><h3>編集</h3><label>枠</label><select id="party-slot"></select><div id="party-edit"></div>
+ <div class="row"><button class="pri" id="party-save">この枠に保存</button><button id="party-load-self">自分側へロード</button><button id="party-copy-link">構築リンクをコピー</button></div>
+ <p class="small">localStorageに自動保存します。構築はこの端末にだけ保存され、公開コードには含まれません。</p></div></section>
+<section id="tab-settings" class="tab"><div class="card"><h2>設定</h2>
+ <label>Gemini APIキー（この端末のlocalStorageのみ）</label><input id="apikey" type="password" autocomplete="off" placeholder="AIza... / AQ....">
+ <label>モデル名</label><input id="model" value="gemini-3.8-flash">
+ <div class="row"><button class="pri" id="save-settings">保存</button><button id="clear-key">キーを削除</button></div>
+ <p class="small">キーはコードに埋め込まず、中継サーバーにも送りません。Gemini APIへ直接送信します。共有端末では使わないでください。Google AI Studioでキーを発行し、利用上限も設定しておくのが安全です。</p>
+ <div id="settings-status" class="small"></div></div></section>
+<section id="tab-guide" class="tab"><div class="card"><h2>📱 1台連携</h2>
+ <h3>iPhone：背面ダブルタップ</h3><ol>
+ <li>ショートカットアプリで新規ショートカットを作成。</li>
+ <li>「スクリーンショットを撮る」→「クリップボードにコピー」→「URLを開く」でこのツールの公開URLを指定。</li>
+ <li>設定 → アクセシビリティ → タッチ → 背面タップ → ダブルタップに、そのショートカットを割り当て。</li>
+ <li>対戦中に背面を2回タップし、この画面で「📋 貼付して即解析」を押す。Safariがペースト確認を出した場合は許可する。</li></ol>
+ <h3>ホーム画面追加</h3><p>Safariの共有ボタン →「ホーム画面に追加」。HTTPS公開URLで使うのが前提です。</p>
+ <h3>Android</h3><p>最近使ったアプリ画面から画面分割し、ゲームとブラウザを並べて使ってください。</p>
+ <h3>APIキー</h3><p>Google AI StudioでGemini APIキーを発行し、設定タブに貼り付けます。キーはこの端末だけに保存されます。</p>
+ <h3>注意</h3><p class="note">外部ツールの利用可否は規約・大会ルールの線引きが曖昧な場合があります。利用は自己責任とし、大会等では主催者ルールを必ず確認してください。相手の型・持ち物・SPは画面から分からないため、表示は仮定に基づく計算です。</p>
+ </div></section>
+</main>
+<nav class="tabs">
+<button data-tab="board" class="on">盤面</button><button data-tab="party">マイパーティ</button><button data-tab="settings">設定</button><button data-tab="guide">📱1台連携</button>
+</nav>
+<div id="actionbar"><button class="pri" id="btn-paste">📋 貼付して即解析</button><button id="btn-pip">🪟 小窓</button><button id="btn-demo">デモ</button></div>
+<div class="modal" id="pip-modal"><h2>結果カード</h2><p class="small">PiPを開けなかったため画像で表示しています。長押しで保存できます。</p><img id="pip-img" alt="ダメージ計算結果カード"><button class="pri" id="pip-close" style="width:100%">閉じる</button></div>
+<canvas id="pipc" width="720" height="900"></canvas><video id="pipv" muted autoplay playsinline webkit-playsinline></video>
+<script>
+"use strict";
+const TYPES=["ノーマル","ほのお","みず","でんき","くさ","こおり","かくとう","どく","じめん","ひこう","エスパー","むし","いわ","ゴースト","ドラゴン","あく","はがね","フェアリー"];
+const CHART={"ノーマル":{"いわ":.5,"ゴースト":0,"はがね":.5},"ほのお":{"ほのお":.5,"みず":.5,"くさ":2,"こおり":2,"むし":2,"いわ":.5,"ドラゴン":.5,"はがね":2},"みず":{"ほのお":2,"みず":.5,"くさ":.5,"じめん":2,"いわ":2,"ドラゴン":.5},"でんき":{"みず":2,"でんき":.5,"くさ":.5,"じめん":0,"ひこう":2,"ドラゴン":.5},"くさ":{"ほのお":.5,"みず":2,"くさ":.5,"どく":.5,"じめん":2,"ひこう":.5,"むし":.5,"いわ":2,"ドラゴン":.5,"はがね":.5},"こおり":{"ほのお":.5,"みず":.5,"くさ":2,"こおり":.5,"じめん":2,"ひこう":2,"ドラゴン":2,"はがね":.5},"かくとう":{"ノーマル":2,"こおり":2,"どく":.5,"ひこう":.5,"エスパー":.5,"むし":.5,"いわ":2,"ゴースト":0,"あく":2,"はがね":2,"フェアリー":.5},"どく":{"くさ":2,"どく":.5,"じめん":.5,"いわ":.5,"ゴースト":.5,"はがね":0,"フェアリー":2},"じめん":{"ほのお":2,"でんき":2,"くさ":.5,"どく":2,"ひこう":0,"むし":.5,"いわ":2,"はがね":2},"ひこう":{"でんき":.5,"くさ":2,"かくとう":2,"むし":2,"いわ":.5,"はがね":.5},"エスパー":{"かくとう":2,"どく":2,"エスパー":.5,"あく":0,"はがね":.5},"むし":{"ほのお":.5,"くさ":2,"かくとう":.5,"どく":.5,"ひこう":.5,"エスパー":2,"ゴースト":.5,"あく":2,"はがね":.5,"フェアリー":.5},"いわ":{"ほのお":2,"こおり":2,"かくとう":.5,"じめん":.5,"ひこう":2,"むし":2,"はがね":.5},"ゴースト":{"ノーマル":0,"エスパー":2,"ゴースト":2,"あく":.5},"ドラゴン":{"ドラゴン":2,"はがね":.5,"フェアリー":0},"あく":{"かくとう":.5,"エスパー":2,"ゴースト":2,"あく":.5,"フェアリー":.5},"はがね":{"ほのお":.5,"みず":.5,"でんき":.5,"こおり":2,"いわ":2,"はがね":.5,"フェアリー":2},"フェアリー":{"ほのお":.5,"かくとう":2,"どく":.5,"ドラゴン":2,"あく":2,"はがね":.5}};
+// [日本語,英語,タイプ,種族値HABCDS,代表特性,代表持ち物,代表技4] ※代表値は仮定
+const POKEMON=[
+["ボーマンダ","Salamence",["ドラゴン","ひこう"],[95,135,80,110,80,100],"いかく","ボーマンダナイト",["すてみタックル","じしん","やけっぱち","りゅうのまい"]],
+["グソクムシャ","Golisopod",["むし","みず"],[75,125,140,60,90,40],"ききかいひ","グソクムシャナイト",["ふいうち","ドリルライナー","であいがしら","とんぼがえり"]],
+["カバルドン","Hippowdon",["じめん"],[108,112,118,68,72,47],"すなおこし","オボンのみ",["じしん","ステルスロック","なまける","あくび"]],
+["サーフゴー","Gholdengo",["はがね","ゴースト"],[87,60,95,133,91,84],"おうごんのからだ","ふうせん",["ゴールドラッシュ","シャドーボール","じこさいせい","わるだくみ"]],
+["アシレーヌ","Primarina",["みず","フェアリー"],[80,74,74,126,116,60],"げきりゅう","たべのこし",["うたかたのアリア","ムーンフォース","エナジーボール","クイックターン"]],
+["ミミッキュ","Mimikyu",["ゴースト","フェアリー"],[55,90,80,50,105,96],"ばけのかわ","いのちのたま",["かげうち","シャドークロー","じゃれつく","つるぎのまい"]],
+["ガブリアス","Garchomp",["ドラゴン","じめん"],[108,130,95,80,85,102],"さめはだ","ガブリアスナイト",["じしん","ドラゴンクロー","がんせきふうじ","つるぎのまい"]],
+["ヒードラン","Heatran",["ほのお","はがね"],[91,90,106,130,106,77],"もらいび","たべのこし",["マグマストーム","ラスターカノン","だいちのちから","ステルスロック"]],
+["ブリジュラス","Archaludon",["はがね","ドラゴン"],[90,105,130,125,65,85],"じきゅうりょく","たべのこし",["りゅうのはどう","ラスターカノン","ボディプレス","ステルスロック"]],
+["ラティオス","Latios",["ドラゴン","エスパー"],[80,90,80,130,110,110],"ふゆう","こだわりメガネ",["りゅうせいぐん","サイコキネシス","なみのり","トリック"]],
+["マスカーニャ","Meowscarada",["くさ","あく"],[76,110,70,81,70,123],"へんげんじざい","きあいのタスキ",["トリックフラワー","はたきおとす","とんぼがえり","ふいうち"]],
+["ドドゲザン","Kingambit",["あく","はがね"],[100,135,120,60,85,50],"そうだいしょう","たべのこし",["ドゲザン","アイアンヘッド","ふいうち","つるぎのまい"]],
+["カイリュー","Dragonite",["ドラゴン","ひこう"],[91,134,95,100,100,80],"マルチスケイル","たべのこし",["げきりん","じしん","しんそく","りゅうのまい"]],
+["リザードン","Charizard",["ほのお","ひこう"],[78,84,78,109,85,100],"もうか","リザードナイトY",["かえんほうしゃ","エアスラッシュ","ソーラービーム","きあいだま"]],
+["ゲンガー","Gengar",["ゴースト","どく"],[60,65,60,130,75,110],"のろわれボディ","ゲンガナイト",["シャドーボール","ヘドロばくだん","きあいだま","みちづれ"]],
+["ルカリオ","Lucario",["かくとう","はがね"],[70,110,70,115,70,90],"せいしんりょく","いのちのたま",["インファイト","コメットパンチ","しんそく","つるぎのまい"]],
+["ピクシー","Clefable",["フェアリー"],[95,70,73,95,90,60],"マジックガード","たべのこし",["ムーンフォース","かえんほうしゃ","めいそう","つきのひかり"]],
+["アーマーガア","Corviknight",["ひこう","はがね"],[98,87,105,53,85,67],"ミラーアーマー","たべのこし",["ブレイブバード","ボディプレス","とんぼがえり","はねやすめ"]],
+["ゴリランダー","Rillaboom",["くさ"],[100,125,90,60,70,85],"グラスメイカー","とつげきチョッキ",["グラススライダー","ウッドハンマー","はたきおとす","とんぼがえり"]],
+["ガオガエン","Incineroar",["ほのお","あく"],[95,115,90,80,90,60],"いかく","オボンのみ",["フレアドライブ","はたきおとす","ねこだまし","とんぼがえり"]],
+["オオニューラ","Sneasler",["かくとう","どく"],[80,130,60,40,80,120],"かるわざ","しろいハーブ",["インファイト","ダストシュート","ねこだまし","つるぎのまい"]],
+["イダイトウ","Basculegion",["みず","ゴースト"],[120,112,65,80,75,78],"てきおうりょく","こだわりスカーフ",["おはかまいり","ウェーブタックル","アクアジェット","クイックターン"]],
+["ライチュウ","Raichu",["でんき"],[60,90,55,90,80,110],"せいでんき","きあいのタスキ",["10まんボルト","きあいだま","くさむすび","ねこだまし"]],
+["エルフーン","Whimsicott",["くさ","フェアリー"],[60,67,85,77,75,116],"いたずらごころ","きあいのタスキ",["ムーンフォース","エナジーボール","おいかぜ","アンコール"]],
+["ペリッパー","Pelipper",["みず","ひこう"],[60,50,100,95,70,65],"あめふらし","きあいのタスキ",["なみのり","ぼうふう","とんぼがえり","おいかぜ"]],
+["バンギラス","Tyranitar",["いわ","あく"],[100,134,110,95,100,61],"すなおこし","とつげきチョッキ",["ストーンエッジ","かみくだく","じしん","りゅうのまい"]],
+["ドリュウズ","Excadrill",["じめん","はがね"],[110,135,60,50,65,88],"すなかき","いのちのたま",["じしん","アイアンヘッド","いわなだれ","つるぎのまい"]],
+["ギルガルド","Aegislash",["はがね","ゴースト"],[60,50,140,50,140,60],"バトルスイッチ","たべのこし",["シャドーボール","ラスターカノン","かげうち","キングシールド"]],
+["ニンフィア","Sylveon",["フェアリー"],[95,65,65,110,130,60],"フェアリースキン","たべのこし",["ハイパーボイス","ムーンフォース","でんこうせっか","めいそう"]],
+["ブラッキー","Umbreon",["あく"],[95,65,110,60,130,65],"シンクロ","たべのこし",["イカサマ","あくのはどう","ねがいごと","まもる"]],
+["グライオン","Gliscor",["じめん","ひこう"],[75,95,125,45,75,95],"ポイズンヒール","どくどくだま",["じしん","どくどく","まもる","みがわり"]],
+["ウルガモス","Volcarona",["むし","ほのお"],[85,60,65,135,105,100],"ほのおのからだ","たべのこし",["ほのおのまい","むしのさざめき","ギガドレイン","ちょうのまい"]],
+["ゲッコウガ","Greninja",["みず","あく"],[72,95,67,103,71,122],"へんげんじざい","いのちのたま",["ハイドロポンプ","あくのはどう","れいとうビーム","とんぼがえり"]],
+["エースバーン","Cinderace",["ほのお"],[80,116,75,65,75,119],"リベロ","いのちのたま",["かえんボール","とびはねる","ふいうち","とんぼがえり"]],
+["ドラパルト","Dragapult",["ドラゴン","ゴースト"],[88,120,75,100,75,142],"クリアボディ","こだわりハチマキ",["ドラゴンアロー","ゴーストダイブ","とんぼがえり","ふいうち"]],
+["サザンドラ","Hydreigon",["あく","ドラゴン"],[92,105,90,125,90,98],"ふゆう","こだわりメガネ",["あくのはどう","りゅうせいぐん","かえんほうしゃ","とんぼがえり"]],
+["ハッサム","Scizor",["むし","はがね"],[70,130,100,55,80,65],"テクニシャン","いのちのたま",["バレットパンチ","とんぼがえり","はたきおとす","つるぎのまい"]],
+["マリルリ","Azumarill",["みず","フェアリー"],[100,50,80,60,80,50],"ちからもち","オボンのみ",["アクアジェット","じゃれつく","たきのぼり","はらだいこ"]],
+["モロバレル","Amoonguss",["くさ","どく"],[114,85,70,85,80,30],"さいせいりょく","たべのこし",["ギガドレイン","ヘドロばくだん","キノコのほうし","いかりのこな"]],
+["イエッサン","Indeedee",["エスパー","ノーマル"],[70,65,65,105,95,95],"サイコメイカー","きあいのタスキ",["ワイドフォース","マジカルシャイン","このゆびとまれ","てだすけ"]],
+["フラエッテ","Floette",["フェアリー"],[74,65,67,125,128,92],"フラワーベール","たべのこし",["ムーンフォース","エナジーボール","めいそう","つきのひかり"]]
+];
+const MEGA={"ボーマンダ":{name:"メガボーマンダ",types:["ドラゴン","ひこう"],base:[95,145,130,120,90,120],ability:"スカイスキン"},
+"グソクムシャ":{name:"メガグソクムシャ",types:["むし","はがね"],base:[75,150,175,70,120,40],ability:"かたいツメ"},
+"リザードンY":{name:"メガリザードンY",types:["ほのお","ひこう"],base:[78,104,78,159,115,100],ability:"ひでり",of:"リザードン"},
+"リザードンX":{name:"メガリザードンX",types:["ほのお","ドラゴン"],base:[78,130,111,130,85,100],ability:"かたいツメ",of:"リザードン"},
+"ゲンガー":{name:"メガゲンガー",types:["ゴースト","どく"],base:[60,65,80,170,95,130],ability:"かげふみ"}};
+// 技: [タイプ,分類,威力,接触,全体]
+const MOVES={
+"すてみタックル":["ノーマル","物理",120,1,0],"じしん":["じめん","物理",100,0,1],"やけっぱち":["ほのお","物理",75,1,0],"りゅうのまい":["ドラゴン","変化",0,0,0],
+"ふいうち":["あく","物理",70,1,0],"ドリルライナー":["じめん","物理",80,1,0],"であいがしら":["むし","物理",100,1,0],"とんぼがえり":["むし","物理",70,1,0],
+"ステルスロック":["いわ","変化",0,0,0],"なまける":["ノーマル","変化",0,0,0],"あくび":["ノーマル","変化",0,0,0],
+"ゴールドラッシュ":["はがね","特殊",120,0,0],"シャドーボール":["ゴースト","特殊",80,0,0],"じこさいせい":["ノーマル","変化",0,0,0],"わるだくみ":["あく","変化",0,0,0],
+"うたかたのアリア":["みず","特殊",90,0,1],"ムーンフォース":["フェアリー","特殊",95,0,0],"エナジーボール":["くさ","特殊",90,0,0],"クイックターン":["みず","物理",60,1,0],
+"かげうち":["ゴースト","物理",40,1,0],"シャドークロー":["ゴースト","物理",70,1,0],"じゃれつく":["フェアリー","物理",90,1,0],"つるぎのまい":["ノーマル","変化",0,0,0],
+"ドラゴンクロー":["ドラゴン","物理",80,1,0],"がんせきふうじ":["いわ","物理",60,0,0],"マグマストーム":["ほのお","特殊",100,0,0],"ラスターカノン":["はがね","特殊",80,0,0],
+"だいちのちから":["じめん","特殊",90,0,0],"りゅうのはどう":["ドラゴン","特殊",85,0,0],"ボディプレス":["かくとう","物理",80,1,0],
+"りゅうせいぐん":["ドラゴン","特殊",130,0,0],"サイコキネシス":["エスパー","特殊",90,0,0],"なみのり":["みず","特殊",90,0,1],"トリック":["エスパー","変化",0,0,0],
+"トリックフラワー":["くさ","物理",70,1,0],"はたきおとす":["あく","物理",65,1,0],"ドゲザン":["あく","物理",85,1,0],"アイアンヘッド":["はがね","物理",80,1,0],
+"げきりん":["ドラゴン","物理",120,1,0],"しんそく":["ノーマル","物理",80,1,0],"かえんほうしゃ":["ほのお","特殊",90,0,0],"エアスラッシュ":["ひこう","特殊",75,0,0],
+"ソーラービーム":["くさ","特殊",120,0,0],"きあいだま":["かくとう","特殊",120,0,0],"ヘドロばくだん":["どく","特殊",90,0,0],"みちづれ":["ゴースト","変化",0,0,0],
+"インファイト":["かくとう","物理",120,1,0],"コメットパンチ":["はがね","物理",90,1,0],"めいそう":["エスパー","変化",0,0,0],"つきのひかり":["フェアリー","変化",0,0,0],
+"ブレイブバード":["ひこう","物理",120,1,0],"はねやすめ":["ひこう","変化",0,0,0],"グラススライダー":["くさ","物理",55,1,0],"ウッドハンマー":["くさ","物理",120,1,0],
+"フレアドライブ":["ほのお","物理",120,1,0],"ねこだまし":["ノーマル","物理",40,1,0],"ダストシュート":["どく","物理",120,0,0],
+"おはかまいり":["ゴースト","物理",50,0,0],"ウェーブタックル":["みず","物理",120,1,0],"アクアジェット":["みず","物理",40,1,0],
+"10まんボルト":["でんき","特殊",90,0,0],"くさむすび":["くさ","特殊",80,0,0],"おいかぜ":["ひこう","変化",0,0,0],"アンコール":["ノーマル","変化",0,0,0],
+"ぼうふう":["ひこう","特殊",110,0,0],"ストーンエッジ":["いわ","物理",100,0,0],"かみくだく":["あく","物理",80,1,0],
+"いわなだれ":["いわ","物理",75,0,1],"キングシールド":["はがね","変化",0,0,0],"ハイパーボイス":["ノーマル","特殊",90,0,1],
+"でんこうせっか":["ノーマル","物理",40,1,0],"イカサマ":["あく","物理",95,1,0],"あくのはどう":["あく","特殊",80,0,0],"ねがいごと":["ノーマル","変化",0,0,0],"まもる":["ノーマル","変化",0,0,0],
+"どくどく":["どく","変化",0,0,0],"みがわり":["ノーマル","変化",0,0,0],"ほのおのまい":["ほのお","特殊",80,0,0],"むしのさざめき":["むし","特殊",90,0,1],
+"ギガドレイン":["くさ","特殊",75,0,0],"ちょうのまい":["むし","変化",0,0,0],"ハイドロポンプ":["みず","特殊",110,0,0],"れいとうビーム":["こおり","特殊",90,0,0],
+"かえんボール":["ほのお","物理",120,1,0],"とびはねる":["ひこう","物理",85,1,0],"ドラゴンアロー":["ドラゴン","物理",50,0,0],"ゴーストダイブ":["ゴースト","物理",90,1,0],
+"バレットパンチ":["はがね","物理",40,1,0],"たきのぼり":["みず","物理",80,1,0],"はらだいこ":["ノーマル","変化",0,0,0],
+"キノコのほうし":["くさ","変化",0,0,0],"いかりのこな":["むし","変化",0,0,0],"ワイドフォース":["エスパー","特殊",80,0,1],"マジカルシャイン":["フェアリー","特殊",80,0,1],
+"このゆびとまれ":["ノーマル","変化",0,0,0],"てだすけ":["ノーマル","変化",0,0,0],
+"きりさく":["ノーマル","物理",80,1,0],"かげぬい":["ゴースト","物理",90,0,0],"トロピカルキック":["くさ","物理",85,1,0],"くちばしキャノン":["ひこう","物理",120,0,0],
+"ひょうざんおろし":["こおり","物理",120,1,0],"スターアサルト":["かくとう","物理",170,1,0],"バリアーラッシュ":["エスパー","物理",90,1,0],
+"ひゃっきやこう":["ゴースト","特殊",65,0,0],"ナイトバースト":["あく","特殊",90,0,0],"ほのおのムチ":["ほのお","物理",90,1,0],
+"りんごさん":["くさ","特殊",90,0,0],"ねらいうち":["あく","特殊",85,0,0],"Gのちから":["くさ","物理",90,1,0],
+"ねっとう":["みず","特殊",80,0,0],"れいとうパンチ":["こおり","物理",75,1,0],"かみなりパンチ":["でんき","物理",75,1,0],
+"ほのおのパンチ":["ほのお","物理",75,1,0],"かわらわり":["かくとう","物理",75,1,0],"アクアブレイク":["みず","物理",85,1,0],
+"パワーウィップ":["くさ","物理",120,1,0],"バトンタッチ":["ノーマル","変化",0,0,0],"リフレクター":["エスパー","変化",0,0,0],
+"ひかりのかべ":["エスパー","変化",0,0,0],"オーロラベール":["こおり","変化",0,0,0],"だいもんじ":["ほのお","特殊",110,0,0],
+"ふぶき":["こおり","特殊",110,0,1],"かみなり":["でんき","特殊",110,0,0],"じだんだ":["じめん","物理",75,1,0]
+};
+const NATURES={"まじめ":[0,0],"てれや":[0,0],"すなお":[0,0],"きまぐれ":[0,0],"がんばりや":[0,0],"いじっぱり":[1,3],"ようき":[5,3],"ひかえめ":[3,1],"おくびょう":[5,1],"ずぶとい":[2,1],"わんぱく":[2,3],"おだやか":[4,1],"しんちょう":[4,3],"のんき":[2,5],"なまいき":[4,5],"れいせい":[3,5],"ゆうかん":[1,5],"さみしがり":[1,2],"やんちゃ":[1,4],"むじゃき":[5,4],"うっかりや":[3,4],"おっとり":[3,2],"おとなしい":[4,2],"のうてんき":[4,2]};
+const ITEMS=["なし","いのちのたま","こだわりハチマキ","こだわりメガネ","こだわりスカーフ","とつげきチョッキ","たつじんのおび","しんかのきせき","たべのこし","オボンのみ","きあいのタスキ","ふうせん","どくどくだま","しろいハーブ","ボーマンダナイト","グソクムシャナイト","リザードナイトX","リザードナイトY","ゲンガナイト","ガブリアスナイト","もくたん","しんぴのしずく","じしゃく","きせきのタネ","とけないこおり","くろおび","どくバリ","やわらかいすな","するどいくちばし","まがったスプーン","ぎんのこな","かたいいし","のろいのおふだ","りゅうのキバ","くろいメガネ","メタルコート","ようせいのハネ","シルクのスカーフ"];
+const TYPE_ITEM={"もくたん":"ほのお","しんぴのしずく":"みず","じしゃく":"でんき","きせきのタネ":"くさ","とけないこおり":"こおり","くろおび":"かくとう","どくバリ":"どく","やわらかいすな":"じめん","するどいくちばし":"ひこう","まがったスプーン":"エスパー","ぎんのこな":"むし","かたいいし":"いわ","のろいのおふだ":"ゴースト","りゅうのキバ":"ドラゴン","くろいメガネ":"あく","メタルコート":"はがね","ようせいのハネ":"フェアリー","シルクのスカーフ":"ノーマル"};
+const ABILITIES=["なし","いかく","ききかいひ","すなおこし","おうごんのからだ","げきりゅう","ばけのかわ","さめはだ","もらいび","じきゅうりょく","ふゆう","へんげんじざい","そうだいしょう","マルチスケイル","もうか","のろわれボディ","せいしんりょく","マジックガード","ミラーアーマー","グラスメイカー","かるわざ","てきおうりょく","せいでんき","いたずらごころ","あめふらし","すなかき","バトルスイッチ","フェアリースキン","シンクロ","ポイズンヒール","ほのおのからだ","リベロ","クリアボディ","テクニシャン","ちからもち","ヨガパワー","さいせいりょく","サイコメイカー","フラワーベール","スカイスキン","かたいツメ","ひでり","かげふみ","ちょすい","よびみず","でんきエンジン","ひらいしん","そうしょく","フィルター","ハードロック","プリズムアーマー","あついしぼう","すいほう","エレキスキン","フリーズスキン","ひらいしん","でんきエンジン"];
+const SUPPORTED_ABILITIES=new Set(["なし","てきおうりょく","かたいツメ","ちからもち","ヨガパワー","スカイスキン","フェアリースキン","フリーズスキン","エレキスキン","もらいび","ちょすい","よびみず","でんきエンジン","ひらいしん","そうしょく","ふゆう","マルチスケイル","フィルター","ハードロック","プリズムアーマー","あついしぼう","すいほう"]);
+const SUPPORTED_ITEMS=new Set(["なし","いのちのたま","こだわりハチマキ","こだわりメガネ","とつげきチョッキ","たつじんのおび","しんかのきせき",...Object.keys(TYPE_ITEM)]);
+const $=id=>document.getElementById(id);
+const pokeByName=n=>POKEMON.find(p=>p[0]===n||p[1].toLowerCase()===String(n||"").toLowerCase());
+function statCalc(base,sp,nature,i){if(i===0)return base+75+sp;let m=1;const n=NATURES[nature]||[0,0];if(n[0]===i)m=1.1;if(n[1]===i)m=.9;return Math.floor((base+20+sp)*m)}
+function rankMult(s){s=Math.max(-6,Math.min(6,s||0));return s>=0?(2+s)/2:2/(2-s)}
+function formOf(side){const p=pokeByName(side.name)||POKEMON[0];if(side.mega&&MEGA[side.mega]){const m=MEGA[side.mega];return{name:m.name,types:m.types,base:m.base,ability:m.ability}}return{name:p[0],types:p[2],base:p[3],ability:side.ability}}
+function statsOf(side){const f=formOf(side);return f.base.map((b,i)=>statCalc(b,side.sp[i]||0,side.nature,i))}
+function typeEff(moveType,defTypes){return defTypes.reduce((a,t)=>a*((CHART[moveType]||{})[t]??1),1)}
+function koText(dmgs,currentHp,maxHp){if(!dmgs.length||dmgs[15]<=0)return"—";const c1=dmgs.filter(d=>d>=currentHp).length;
+ if(c1===16)return"確定1発";if(c1>0)return`乱数1発 ${c1}/16`;
+ for(let n=2;n<=4;n++){let cnt=0,total=0;const rec=(k,sum)=>{if(k===n){total++;if(sum>=currentHp)cnt++;return}for(const d of dmgs)rec(k+1,sum+d)};rec(0,0);
+  if(cnt===total)return`確定${n}発`;if(cnt>0)return`乱数${n}発 ${Math.round(cnt/total*100)}%`}
+ return"5発以上"}
+function calcDamage(atk,def,moveName,field,defSideKey){
+ const mv=MOVES[moveName];if(!mv)return null;const[mt0,cat,power,contact,spread]=mv;
+ const af=formOf(atk),df=formOf(def),as=statsOf(atk),ds=statsOf(def);
+ let mt=mt0,skin=false;const skinMap={"スカイスキン":"ひこう","フェアリースキン":"フェアリー","フリーズスキン":"こおり","エレキスキン":"でんき"};
+ if(mt==="ノーマル"&&skinMap[atk.ability]){mt=skinMap[atk.ability];skin=true}
+ if(power<=0)return{move:moveName,dmgs:Array(16).fill(0),note:"変化技",eff:1};
+ // タイプ無効特性
+ const immune={"ちょすい":"みず","よびみず":"みず","でんきエンジン":"でんき","ひらいしん":"でんき","そうしょく":"くさ","ふゆう":"じめん","もらいび":"ほのお"};
+ if(immune[def.ability]===mt)return{move:moveName,dmgs:Array(16).fill(0),note:"特性で無効",eff:0};
+ const eff=typeEff(mt,df.types);if(eff===0)return{move:moveName,dmgs:Array(16).fill(0),note:"タイプ無効",eff:0};
+ const phys=cat==="物理";let A=as[phys?1:3],D=ds[phys?2:4];
+ let aRank=phys?atk.rankA:atk.rankC,dRank=phys?def.rankB:def.rankD;
+ if(field.crit){if(aRank<0)aRank=0;if(dRank>0)dRank=0}
+ A=Math.floor(A*rankMult(aRank));D=Math.floor(D*rankMult(dRank));
+ if(phys&&(atk.ability==="ちからもち"||atk.ability==="ヨガパワー"))A*=2;
+ if(phys&&atk.item==="こだわりハチマキ")A=Math.floor(A*1.5);
+ if(!phys&&atk.item==="こだわりメガネ")A=Math.floor(A*1.5);
+ if(!phys&&def.item==="とつげきチョッキ")D=Math.floor(D*1.5);
+ if(def.item==="しんかのきせき")D=Math.floor(D*1.5);
+ if(field.weather==="sand"&&df.types.includes("いわ")&&!phys)D=Math.floor(D*1.5);
+ if(field.weather==="snow"&&df.types.includes("こおり")&&phys)D=Math.floor(D*1.5);
+ let base=Math.floor(Math.floor(22*power*A/D/50)+2);
+ const dmgs=[];for(let r=0;r<16;r++){let d=base;
+  if(field.rule==="double"&&spread)d=Math.floor(d*.75);
+  if(field.weather==="sun"){if(mt==="ほのお")d=Math.floor(d*1.5);if(mt==="みず")d=Math.floor(d*.5)}
+  if(field.weather==="rain"){if(mt==="みず")d=Math.floor(d*1.5);if(mt==="ほのお")d=Math.floor(d*.5)}
+  if(field.terrain==="electric"&&mt==="でんき")d=Math.floor(d*1.3);
+  if(field.terrain==="grassy"&&mt==="くさ")d=Math.floor(d*1.3);
+  if(field.terrain==="psychic"&&mt==="エスパー")d=Math.floor(d*1.3);
+  if(field.terrain==="misty"&&mt==="ドラゴン")d=Math.floor(d*.5);
+  if(field.crit)d=Math.floor(d*1.5);
+  d=Math.floor(d*(85+r)/100);
+  if(af.types.includes(mt))d=Math.floor(d*(atk.ability==="てきおうりょく"?2:1.5));
+  d=Math.floor(d*eff);
+  if(phys&&atk.status==="burn"&&atk.ability!=="こんじょう")d=Math.floor(d*.5);
+  const walls=field.walls[defSideKey]||{};const wallOn=phys?(walls.reflect||walls.aurora):(walls.light||walls.aurora);
+  if(wallOn&&!field.crit)d=Math.floor(d*(field.rule==="double"?.66:.5));
+  if(skin)d=Math.floor(d*1.2);
+  if(contact&&atk.ability==="かたいツメ")d=Math.floor(d*1.3);
+  if(atk.ability==="すいほう"&&mt==="みず")d=Math.floor(d*2);
+  if(atk.ability==="もらいび"&&atk.flashFire&&mt==="ほのお")d=Math.floor(d*1.5);
+  if(def.ability==="マルチスケイル"&&def.hpPct>=100)d=Math.floor(d*.5);
+  if(["フィルター","ハードロック","プリズムアーマー"].includes(def.ability)&&eff>1)d=Math.floor(d*.75);
+  if(def.ability==="あついしぼう"&&(mt==="ほのお"||mt==="こおり"))d=Math.floor(d*.5);
+  if(def.ability==="すいほう"&&mt==="ほのお")d=Math.floor(d*.5);
+  if(atk.item==="いのちのたま")d=Math.floor(d*1.3);
+  if(atk.item==="たつじんのおび"&&eff>1)d=Math.floor(d*1.2);
+  if(TYPE_ITEM[atk.item]===mt)d=Math.floor(d*1.2);
+  dmgs.push(Math.max(1,d));}
+ return{move:moveName,dmgs,eff,note:""}}
+function validateSP(sp){const total=sp.reduce((a,b)=>a+(+b||0),0);return{total,ok:total<=66&&sp.every(v=>v>=0&&v<=32),remain:66-total}}
+const DEFAULT_PARTY=Array.from({length:6},()=>JSON.parse(JSON.stringify({name:"ボーマンダ",mega:"",ability:"いかく",item:"なし",nature:"まじめ",sp:[0,0,0,0,0,0],moves:["すてみタックル","じしん","やけっぱち","りゅうのまい"],hpPct:100})));
+function blankSide(p){return{...JSON.parse(JSON.stringify(p)),rankA:0,rankB:0,rankC:0,rankD:0,status:"",flashFire:false}}
+
+// 構築インポート: URLフラグメント(#party=...)はサーバーへ送信されない。取り込んだら即座にURLから消す。
+(function(){try{const h=new URLSearchParams(location.hash.slice(1)).get("party");if(!h)return;
+ const bin=atob(h.replace(/-/g,"+").replace(/_/g,"/"));const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));
+ const arr=JSON.parse(new TextDecoder().decode(bytes));
+ const names=new Set(POKEMON.map(p=>p[0]));
+ const ok=Array.isArray(arr)&&arr.length===6&&arr.every(p=>p&&names.has(p.name)&&Array.isArray(p.sp)&&p.sp.length===6&&validateSP(p.sp).ok&&Array.isArray(p.moves)&&p.moves.length===4&&p.moves.every(mv=>MOVES[mv]));
+ if(ok){localStorage.setItem("cvc-party",JSON.stringify(arr));history.replaceState(null,"",location.pathname+location.search);setTimeout(()=>alert("マイパーティを取り込みました。この端末にだけ保存されています。"),300)}
+}catch(e){}})();
+let party=loadJSON("cvc-party",DEFAULT_PARTY);if(!Array.isArray(party)||party.length!==6)party=JSON.parse(JSON.stringify(DEFAULT_PARTY));
+let state=loadJSON("cvc-state",null);
+if(!state||!state.self||!state.opp)state={self:blankSide(party[1]),opp:blankSide({name:"アシレーヌ",mega:"",ability:"げきりゅう",item:"とつげきチョッキ",nature:"おだやか",sp:[32,0,0,0,32,2],moves:["うたかたのアリア","ムーンフォース","エナジーボール","クイックターン"],hpPct:62}),
+ field:{rule:"single",weather:"",terrain:"",crit:0,walls:{self:{},opp:{}}}};
+let lastResults={self:[],opp:[]};
+function loadJSON(k,def){try{const v=localStorage.getItem(k);return v?JSON.parse(v):JSON.parse(JSON.stringify(def))}catch(e){return JSON.parse(JSON.stringify(def))}}
+function saveAll(){try{localStorage.setItem("cvc-party",JSON.stringify(party));localStorage.setItem("cvc-state",JSON.stringify(state))}catch(e){}}
+function options(list,sel){return list.map(v=>`<option ${v===sel?"selected":""}>${v}</option>`).join("")}
+function sideHTML(key,title){const s=state[key];const megaOpts=["",...Object.keys(MEGA).filter(k=>(MEGA[k].of||k)===s.name)];
+ return`<h2>${title}</h2><label>ポケモン</label><select data-k="${key}" data-f="name">${options(POKEMON.map(p=>p[0]),s.name)}</select>
+ <label>メガシンカ（確認済みのみ）</label><select data-k="${key}" data-f="mega"><option value="">なし</option>${megaOpts.filter(Boolean).map(v=>`<option value="${v}" ${v===s.mega?"selected":""}>${MEGA[v].name}</option>`).join("")}</select>
+ <div class="grid"><div><label>性格</label><select data-k="${key}" data-f="nature">${options(Object.keys(NATURES),s.nature)}</select></div>
+ <div><label>現在HP%</label><input data-k="${key}" data-f="hpPct" type="number" inputmode="decimal" min="0" max="100" value="${s.hpPct}"></div></div>
+ <label>特性（相手は仮定）</label><select data-k="${key}" data-f="ability">${options([...new Set(ABILITIES)],s.ability)}</select>
+ <label>持ち物（相手は仮定）</label><select data-k="${key}" data-f="item">${options(ITEMS,s.item)}</select>
+ <label>SP H/A/B/C/D/S（各0-32・合計66）</label><div class="sp">${s.sp.map((v,i)=>`<input data-k="${key}" data-sp="${i}" type="number" inputmode="numeric" min="0" max="32" value="${v}">`).join("")}</div>
+ <div class="small" id="sp-${key}"></div>
+ <label>技4つ</label><div class="moves">${s.moves.map((m,i)=>`<select data-k="${key}" data-move="${i}">${options(Object.keys(MOVES),m)}</select>`).join("")}</div>
+ <div class="grid"><div><label>攻撃ランク</label><input data-k="${key}" data-f="rankA" type="number" inputmode="numeric" min="-6" max="6" value="${s.rankA}"></div>
+ <div><label>防御ランク</label><input data-k="${key}" data-f="rankB" type="number" inputmode="numeric" min="-6" max="6" value="${s.rankB}"></div>
+ <div><label>特攻ランク</label><input data-k="${key}" data-f="rankC" type="number" inputmode="numeric" min="-6" max="6" value="${s.rankC}"></div>
+ <div><label>特防ランク</label><input data-k="${key}" data-f="rankD" type="number" inputmode="numeric" min="-6" max="6" value="${s.rankD}"></div></div>
+ <label>状態異常</label><select data-k="${key}" data-f="status"><option value="" ${!s.status?"selected":""}>なし</option><option value="burn" ${s.status==="burn"?"selected":""}>やけど</option><option value="other" ${s.status==="other"?"selected":""}>その他</option></select>
+ <label class="chk"><input type="checkbox" data-k="${key}" data-f="flashFire" ${s.flashFire?"checked":""}>もらいび発動済み</label>
+ <div class="small" id="stats-${key}"></div>`}
+function renderSides(){$("side-self").innerHTML=sideHTML("self","自分");$("side-opp").innerHTML=sideHTML("opp","相手（型は仮定）");bindSideInputs();renderWalls();syncField();calc()}
+function renderWalls(){for(const key of["self","opp"]){$( "walls-"+key).innerHTML=[["reflect","リフレクター"],["light","ひかりのかべ"],["aurora","オーロラベール"]].map(([f,l])=>`<label class="chk"><input type="checkbox" data-wall="${key}" data-f="${f}" ${state.field.walls[key][f]?"checked":""}>${l}</label>`).join("")}
+ document.querySelectorAll("[data-wall]").forEach(el=>el.onchange=()=>{state.field.walls[el.dataset.wall][el.dataset.f]=el.checked;saveAll();calc()})}
+function syncField(){$("rule").value=state.field.rule;$("weather").value=state.field.weather;$("terrain").value=state.field.terrain;$("crit").value=state.field.crit}
+function bindSideInputs(){document.querySelectorAll("[data-k]").forEach(el=>{el.onchange=()=>{const s=state[el.dataset.k];
+ if(el.dataset.sp!==undefined)s.sp[+el.dataset.sp]=Math.max(0,Math.min(32,+el.value||0));
+ else if(el.dataset.move!==undefined)s.moves[+el.dataset.move]=el.value;
+ else if(el.dataset.f==="name"){const p=pokeByName(el.value);s.name=el.value;s.mega="";s.ability=p[4];s.item=p[5];s.moves=[...p[6]];renderSides();saveAll();return}
+ else if(el.dataset.f==="mega"){s.mega=el.value;if(el.value)s.ability=MEGA[el.value].ability;renderSides();saveAll();return}
+ else if(el.type==="checkbox")s[el.dataset.f]=el.checked;
+ else if(["hpPct","rankA","rankB","rankC","rankD"].includes(el.dataset.f))s[el.dataset.f]=+el.value||0;
+ else s[el.dataset.f]=el.value;saveAll();calc()}})}
+function resultHTML(list,def){const ds=statsOf(def),maxHp=ds[0],cur=Math.max(1,Math.round(maxHp*(def.hpPct||0)/100));
+ return list.map(r=>{if(!r)return"";const lo=r.dmgs[0],hi=r.dmgs[15];const ko=koText(r.dmgs,cur,maxHp);
+ const cls=ko==="確定1発"?"ko1":ko.startsWith("乱数1")?"kor":ko.includes("2発")?"ko2":"ko3";
+ return`<div class="res"><b>${r.move}</b> <span class="ko ${cls}">${ko}</span><br><span class="pct">${(lo/maxHp*100).toFixed(1)}〜${(hi/maxHp*100).toFixed(1)}%</span> <span class="small">${lo}〜${hi} / HP${maxHp}（現在約${cur}）${r.note?"・"+r.note:""}</span></div>`}).join("")}
+function calc(){for(const key of["self","opp"]){const s=state[key],v=validateSP(s.sp),el=$("sp-"+key);
+  if(el)el.innerHTML=v.ok?`合計 ${v.total}/66（残り${v.remain}）`:`<span class="err">SP超過：合計${v.total}/66</span>`;
+  const st=$("stats-"+key);if(st)st.textContent=`実数値 H${statsOf(s)[0]} A${statsOf(s)[1]} B${statsOf(s)[2]} C${statsOf(s)[3]} D${statsOf(s)[4]} S${statsOf(s)[5]} / ${formOf(s).types.join("/")}`}
+ lastResults.self=state.self.moves.map(m=>calcDamage(state.self,state.opp,m,state.field,"opp"));
+ lastResults.opp=state.opp.moves.map(m=>calcDamage(state.opp,state.self,m,state.field,"self"));
+ $("res-self").innerHTML=resultHTML(lastResults.self,state.opp);
+ $("res-opp").innerHTML=resultHTML(lastResults.opp,state.self);
+ const un=[];for(const s of[state.self,state.opp]){if(!SUPPORTED_ABILITIES.has(s.ability))un.push("特性:"+s.ability);if(!SUPPORTED_ITEMS.has(s.item)&&!/ナイト$/.test(s.item))un.push("持ち物:"+s.item)}
+ $("unsupported").textContent=un.length?"未対応補正あり（計算に含まれていません）: "+[...new Set(un)].join("、"):"";saveAll()}
+function renderParty(){$("party-list").innerHTML=party.map((p,i)=>`<div class="res"><b>${i+1}. ${p.mega&&MEGA[p.mega]?MEGA[p.mega].name:p.name}</b><div class="small">${p.nature} / ${p.item} / SP ${p.sp.join("-")}<br>${p.moves.join("・")}</div></div>`).join("");
+ $("party-slot").innerHTML=party.map((_,i)=>`<option value="${i}">${i+1}枠目</option>`).join("");renderPartyEdit()}
+function renderPartyEdit(){const p=party[+$("party-slot").value||0];
+ $("party-edit").innerHTML=`<label>ポケモン</label><select id="pe-name">${options(POKEMON.map(x=>x[0]),p.name)}</select>
+ <label>メガ（キー名、空欄可）</label><input id="pe-mega" value="${p.mega||""}" placeholder="ボーマンダ / グソクムシャ等">
+ <div class="grid"><div><label>性格</label><select id="pe-nature">${options(Object.keys(NATURES),p.nature)}</select></div>
+ <div><label>特性</label><select id="pe-ability">${options([...new Set(ABILITIES)],p.ability)}</select></div></div>
+ <label>持ち物</label><select id="pe-item">${options(ITEMS,p.item)}</select>
+ <label>SP H/A/B/C/D/S</label><div class="sp">${p.sp.map((v,i)=>`<input id="pe-sp${i}" type="number" inputmode="numeric" min="0" max="32" value="${v}">`).join("")}</div>
+ <label>技4つ</label><div class="moves">${p.moves.map((m,i)=>`<select id="pe-move${i}">${options(Object.keys(MOVES),m)}</select>`).join("")}</div>`}
+$("party-slot").onchange=renderPartyEdit;
+$("party-save").onclick=()=>{const i=+$("party-slot").value;const sp=[0,1,2,3,4,5].map(j=>Math.max(0,Math.min(32,+$("pe-sp"+j).value||0)));
+ if(!validateSP(sp).ok){alert("SP合計が66を超えています");return}
+ const megaKey=$("pe-mega").value.trim();if(megaKey&&!MEGA[megaKey]){alert("メガは確認済みデータのみ登録できます: "+Object.keys(MEGA).join(" / "));return}
+ party[i]={name:$("pe-name").value,mega:$("pe-mega").value.trim(),nature:$("pe-nature").value,ability:$("pe-ability").value,item:$("pe-item").value,sp,moves:[0,1,2,3].map(j=>$("pe-move"+j).value),hpPct:100};
+ saveAll();renderParty();$("party-slot").value=i;renderPartyEdit()};
+
+$("party-copy-link").onclick=async()=>{const bytes=new TextEncoder().encode(JSON.stringify(party));let bin="";bytes.forEach(b=>bin+=String.fromCharCode(b));
+ const url=location.origin+location.pathname+"#party="+btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+ try{await navigator.clipboard.writeText(url);alert("構築リンクをコピーしました。リンクを知っている人は構築を見られるので、他人に送らないでください。")}
+ catch(e){prompt("このリンクをコピーしてください（他人に送らないこと）",url)}};
+$("party-load-self").onclick=()=>{state.self=blankSide(party[+$("party-slot").value]);renderSides();switchTab("board")};
+function switchTab(t){document.querySelectorAll(".tab").forEach(e=>e.classList.toggle("on",e.id==="tab-"+t));
+ document.querySelectorAll("nav.tabs button").forEach(e=>e.classList.toggle("on",e.dataset.tab===t));window.scrollTo(0,0)}
+document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+for(const id of["rule","weather","terrain","crit"])$(id).onchange=()=>{state.field[id]=id==="crit"?+$("crit").value:$(id).value;saveAll();calc()};
+$("btn-demo").onclick=()=>{state.self=blankSide(party[1]);state.opp=blankSide({name:"アシレーヌ",mega:"",ability:"げきりゅう",item:"とつげきチョッキ",nature:"おだやか",sp:[32,0,0,0,32,2],moves:["うたかたのアリア","ムーンフォース","エナジーボール","クイックターン"],hpPct:62});
+ state.field={rule:"single",weather:"",terrain:"",crit:0,walls:{self:{},opp:{}}};renderSides();setStatus("デモ盤面を読み込みました（相手のとつげきチョッキ等は仮定）。","ok")};
+function setStatus(msg,cls){$("status").innerHTML=`<span class="${cls||""}">${msg}</span>`}
+// 設定
+$("apikey").value=localStorage.getItem("cvc-apikey")||"";$("model").value=localStorage.getItem("cvc-model")||"gemini-3.8-flash";
+$("save-settings").onclick=()=>{localStorage.setItem("cvc-apikey",$("apikey").value.trim());localStorage.setItem("cvc-model",$("model").value.trim()||"gemini-3.8-flash");$("settings-status").textContent="保存しました。"};
+$("clear-key").onclick=()=>{localStorage.removeItem("cvc-apikey");$("apikey").value="";$("settings-status").textContent="削除しました。"};
+// 画像処理・Gemini解析
+async function blobToResizedDataURL(blob){const bmp=await createImageBitmap(blob).catch(()=>null);let img=bmp;
+ if(!img){img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(blob)})}
+ const w=img.width,h=img.height,scale=Math.min(1,1024/Math.max(w,h));
+ const c=document.createElement("canvas");c.width=Math.round(w*scale);c.height=Math.round(h*scale);
+ c.getContext("2d").drawImage(img,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.82)}
+function showPasteFallback(msg){$("pastewrap").style.display="block";setStatus(msg+" 長押しペースト枠か画像選択を使ってください。","err");$("pastebox").focus()}
+$("btn-paste").onclick=async()=>{ // ユーザージェスチャ内で呼ぶ
+ if(!window.isSecureContext){showPasteFallback("HTTPSでないためクリップボードを読めません。");return}
+ if(!navigator.clipboard||!navigator.clipboard.read){showPasteFallback("このブラウザはクリップボード画像読み取りに未対応です。");return}
+ try{setStatus("クリップボードを読み取り中…（Safariのペースト確認が出たら許可）");
+  const items=await navigator.clipboard.read();let blob=null;
+  for(const it of items){const t=it.types.find(x=>x.startsWith("image/"));if(t){blob=await it.getType(t);break}}
+  if(!blob){showPasteFallback("クリップボードに画像がありません。");return}
+  await analyzeBlob(blob);
+ }catch(e){showPasteFallback("クリップボード読み取りに失敗しました（"+e.name+"）。")}};
+$("pastebox").addEventListener("paste",async e=>{const f=[...(e.clipboardData||{}).files||[]][0]||[...(e.clipboardData||{}).items||[]].find(i=>i.type.startsWith("image/"))?.getAsFile();
+ e.preventDefault();if(f)await analyzeBlob(f);else setStatus("貼り付けられた画像が見つかりません。","err")});
+$("file").onchange=async e=>{if(e.target.files[0])await analyzeBlob(e.target.files[0])};
+async function analyzeBlob(blob){let dataUrl;try{dataUrl=await blobToResizedDataURL(blob)}catch(e){setStatus("画像を読み込めませんでした。","err");return}
+ $("preview").src=dataUrl;$("preview").style.display="block";
+ const key=(localStorage.getItem("cvc-apikey")||"").trim();
+ if(!key){setStatus("Gemini APIキーが未設定です。設定タブで入力してください（画像プレビューは表示済み）。","err");switchTab("settings");return}
+ const model=(localStorage.getItem("cvc-model")||"gemini-3.8-flash").trim();
+ setStatus("Geminiで解析中…");
+ const prompt=`これはポケモンチャンピオンズの対戦画面です。画面に見えるものだけを抽出し、推測できない項目はnullにしてください。
+自分は基本左下、相手は基本右上ですが、レイアウトと名前プレートを優先して判断してください。HPは数値表示があればそれを、なければゲージ割合を推定し、hp_sourceに"number"か"gauge"を入れてください。
+天候・フィールド・壁は画面表示やアイコンから分かる場合のみ。ポケモン名は日本語名を優先し、メガシンカ中ならis_mega=true。信頼度confidenceは0-1。`;
+ const schema={type:"OBJECT",properties:{
+  self:{type:"OBJECT",properties:{name:{type:"STRING",nullable:true},is_mega:{type:"BOOLEAN",nullable:true},hp_pct:{type:"NUMBER",nullable:true},hp_source:{type:"STRING",nullable:true}}},
+  opponent:{type:"OBJECT",properties:{name:{type:"STRING",nullable:true},is_mega:{type:"BOOLEAN",nullable:true},hp_pct:{type:"NUMBER",nullable:true},hp_source:{type:"STRING",nullable:true}}},
+  rule:{type:"STRING",nullable:true},weather:{type:"STRING",nullable:true},terrain:{type:"STRING",nullable:true},
+  walls_self:{type:"ARRAY",items:{type:"STRING"}},walls_opponent:{type:"ARRAY",items:{type:"STRING"}},
+  confidence:{type:"NUMBER",nullable:true},notes:{type:"STRING",nullable:true}}};
+ const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),30000);
+ try{const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
+  method:"POST",signal:ctrl.signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},
+  body:JSON.stringify({contents:[{parts:[{text:prompt},{inlineData:{mimeType:"image/jpeg",data:dataUrl.split(",")[1]}}]}],
+   generationConfig:{responseMimeType:"application/json",responseSchema:schema,temperature:0}})});
+  clearTimeout(timer);
+  if(!res.ok){const t=await res.text();throw new Error(res.status===401||res.status===403?"APIキーが無効か権限がありません（"+res.status+"）":res.status===429?"利用上限に達しました（429）。少し待つか上限を確認してください":"Gemini APIエラー "+res.status+" "+t.slice(0,200))}
+  const json=await res.json();const text=json?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("");
+  let out;try{out=JSON.parse(text)}catch(e){throw new Error("解析結果のJSONパースに失敗しました。もう一度試してください。")}
+  applyVision(out);
+ }catch(e){clearTimeout(timer);setStatus(e.name==="AbortError"?"解析がタイムアウトしました（30秒）。通信環境を確認してください。":"解析失敗: "+e.message,"err")}}
+function findPokeLoose(name){if(!name)return null;let n=String(name).replace(/^メガ/,"").trim();
+ return pokeByName(n)||POKEMON.find(p=>n.includes(p[0])||p[0].includes(n))||null}
+function applyVision(out){const warns=[];
+ const apply=(key,data)=>{if(!data)return;const p=findPokeLoose(data.name);
+  if(p){const mine=key==="self"?party.find(x=>x.name===p[0]):null;
+   if(mine)state.self=blankSide(mine);
+   else{const preset={name:p[0],mega:"",ability:p[4],item:p[5],nature:"まじめ",sp:[2,32,0,0,0,32],moves:[...p[6]],hpPct:100};state[key]=blankSide(preset)}
+   if(data.is_mega){const mk=Object.keys(MEGA).find(k=>(MEGA[k].of||k)===p[0]);if(mk){state[key].mega=mk;state[key].ability=MEGA[mk].ability}else warns.push(p[0]+"のメガデータ未登録")}
+  }else if(data.name)warns.push("未登録ポケモン: "+data.name+"（手動で選択してください）");
+  if(data.hp_pct!=null)state[key].hpPct=Math.max(0,Math.min(100,Math.round(data.hp_pct)))};
+ apply("self",out.self);apply("opp",out.opponent);
+ if(out.rule)state.field.rule=/ダブル|double/i.test(out.rule)?"double":"single";
+ const wmap={"晴れ":"sun","ひざし":"sun","雨":"rain","砂":"sand","雪":"snow","あられ":"snow"};
+ state.field.weather="";for(const k in wmap)if(out.weather&&out.weather.includes(k))state.field.weather=wmap[k];
+ const tmap={"エレキ":"electric","グラス":"grassy","ミスト":"misty","サイコ":"psychic"};
+ state.field.terrain="";for(const k in tmap)if(out.terrain&&out.terrain.includes(k))state.field.terrain=tmap[k];
+ const wallSet=(arr)=>({reflect:!!arr?.some(x=>x.includes("リフレクター")),light:!!arr?.some(x=>x.includes("ひかりのかべ")),aurora:!!arr?.some(x=>x.includes("オーロラ"))});
+ state.field.walls={self:wallSet(out.walls_self),opp:wallSet(out.walls_opponent)};
+ renderSides();
+ setStatus(`解析を反映しました（信頼度 ${out.confidence??"不明"}）。${out.notes||""} ${warns.join(" / ")} 相手の型は仮定なので必要なら修正してください。`,warns.length?"err":"ok")}
+// PiP
+function drawCard(){const c=$("pipc"),x=c.getContext("2d");x.fillStyle="#0b1020";x.fillRect(0,0,720,900);
+ x.fillStyle="#ffd84d";x.font="bold 34px sans-serif";x.fillText("Champions Vision Calc",28,48);
+ const block=(title,list,def,y)=>{x.fillStyle="#fff";x.font="bold 30px sans-serif";x.fillText(title,28,y);y+=14;
+  const maxHp=statsOf(def)[0],cur=Math.max(1,Math.round(maxHp*def.hpPct/100));
+  for(const r of list){y+=58;const ko=koText(r.dmgs,cur,maxHp);
+   x.fillStyle=ko==="確定1発"?"#ff6b7a":ko.startsWith("乱数1")?"#ffb84d":ko.includes("2発")?"#37e08b":"#aeb9d6";
+   x.font="bold 27px sans-serif";x.fillText(`${r.move} ${(r.dmgs[0]/maxHp*100).toFixed(0)}-${(r.dmgs[15]/maxHp*100).toFixed(0)}% ${ko}`,28,y)}
+  return y+30};
+ let y=block(`自分 ${formOf(state.self).name} → 相手 ${formOf(state.opp).name} HP${state.opp.hpPct}%`,lastResults.self,state.opp,105);
+ block(`相手 → 自分 HP${state.self.hpPct}%`,lastResults.opp,state.self,y+20);
+ x.fillStyle="#aeb9d6";x.font="22px sans-serif";x.fillText("相手の型は仮定です",28,868);return c}
+let pipPrimed=false;
+function primePip(){try{drawCard();const v=$("pipv");if(!v.srcObject&&$("pipc").captureStream){v.srcObject=$("pipc").captureStream(1)}
+ v.muted=true;v.playsInline=true;const p=v.play();if(p)p.catch(()=>{});pipPrimed=true}catch(e){}}
+document.addEventListener("pointerdown",()=>{if(!pipPrimed)primePip()},{once:true});
+$("btn-pip").onclick=()=>{ // iOS対策: awaitを挟まず同期的にPiP要求
+ drawCard();const v=$("pipv");
+ try{if(!v.srcObject){if(!$("pipc").captureStream)throw new Error("captureStream未対応");v.srcObject=$("pipc").captureStream(1);v.play().catch(()=>{})}
+  if(v.webkitSupportsPresentationMode&&v.webkitSupportsPresentationMode("picture-in-picture")){v.webkitSetPresentationMode("picture-in-picture");return}
+  if(v.requestPictureInPicture){const p=v.requestPictureInPicture();if(p&&p.catch)p.catch(()=>showPipFallback());return}
+  throw new Error("PiP未対応");
+ }catch(e){showPipFallback()}};
+function showPipFallback(){$("pip-img").src=drawCard().toDataURL("image/png");$("pip-modal").classList.add("on")}
+$("pip-close").onclick=()=>$("pip-modal").classList.remove("on");
+renderParty();renderSides();primePip();
+</script></body></html>

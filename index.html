@@ -244,9 +244,9 @@ const DEFAULT_PARTY=Array.from({length:6},()=>JSON.parse(JSON.stringify({name:"�
 function blankSide(p){return{...JSON.parse(JSON.stringify(p)),rankA:0,rankB:0,rankC:0,rankD:0,status:"",flashFire:false}}
 
 // 構築インポート: URLフラグメント(#party=...)はサーバーへ送信されない。取り込んだら即座にURLから消す。
-(function(){try{const h=new URLSearchParams(location.hash.slice(1)).get("party");if(!h)return;
+(function(){try{const hp=new URLSearchParams(location.hash.slice(1));const h=hp.get("party")||hp.get("p2")||hp.get("p3");if(!h)return;
  let b64=h.replace(/-/g,"+").replace(/_/g,"/");while(b64.length%4)b64+="=";const bin=atob(b64);const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));
- const arr=JSON.parse(new TextDecoder().decode(bytes));
+ let arr;if(hp.get("p3")){arr=decodePartyText("#p3="+h)}else{arr=JSON.parse(new TextDecoder().decode(bytes))}if(arr.length&&Array.isArray(arr[0]))arr=arr.map(a=>({name:a[0],mega:a[1],ability:a[2],item:a[3],nature:a[4],sp:a[5],moves:a[6],hpPct:100}));
  const names=new Set(POKEMON.map(p=>p[0]));
  const ok=Array.isArray(arr)&&arr.length===6&&arr.every(p=>p&&names.has(p.name)&&Array.isArray(p.sp)&&p.sp.length===6&&validateSP(p.sp).ok&&Array.isArray(p.moves)&&p.moves.length===4&&p.moves.every(mv=>MOVES[mv]));
  if(ok){localStorage.setItem("cvc-party",JSON.stringify(arr));history.replaceState(null,"",location.pathname+location.search);setTimeout(()=>alert("マイパーティを取り込みました。この端末にだけ保存されています。"),300)}
@@ -319,18 +319,34 @@ $("party-save").onclick=()=>{const i=+$("party-slot").value;const sp=[0,1,2,3,4,
  saveAll();renderParty();$("party-slot").value=i;renderPartyEdit()};
 
 
-function decodePartyText(t){const m=String(t).match(/#party=([A-Za-z0-9_-]+)/);const h=m?m[1]:String(t).trim();
+function decodePartyText(t){const m3=String(t).match(/#p3=([A-Za-z0-9_-]+)/);
+ if(m3){let b=m3[1].replace(/-/g,"+").replace(/_/g,"/");while(b.length%4)b+="=";
+  const bin=atob(b);const by=Uint8Array.from(bin,c=>c.charCodeAt(0));
+  if(by.length!==90)throw new Error("形式が違います");
+  const megaKeys=Object.keys(MEGA),moveKeys=Object.keys(MOVES),natKeys=Object.keys(NATURES);
+  const arr=[];for(let i=0;i<6;i++){const o=i*15;arr.push({name:POKEMON[by[o]][0],mega:by[o+1]?megaKeys[by[o+1]-1]:"",ability:ABILITIES[by[o+2]],item:ITEMS[by[o+3]],nature:natKeys[by[o+4]],sp:[...by.slice(o+5,o+11)],moves:[...by.slice(o+11,o+15)].map(x=>moveKeys[x]),hpPct:100})}
+  return decodePartyText(JSON.stringify(arr))}
+const m2=String(t).match(/#p2=([A-Za-z0-9_-]+)/);
+ if(m2){let b=m2[1].replace(/-/g,"+").replace(/_/g,"/");while(b.length%4)b+="=";
+  const bin2=atob(b);const arr2=JSON.parse(new TextDecoder().decode(Uint8Array.from(bin2,c=>c.charCodeAt(0))));
+  return decodePartyText(JSON.stringify(arr2.map(a=>({name:a[0],mega:a[1],ability:a[2],item:a[3],nature:a[4],sp:a[5],moves:a[6],hpPct:100}))))}
+ if(String(t).trim().startsWith("[")){const arr=JSON.parse(t);const names=new Set(POKEMON.map(p=>p[0]));
+  if(!(Array.isArray(arr)&&arr.length===6&&arr.every(p=>p&&names.has(p.name)&&Array.isArray(p.sp)&&validateSP(p.sp).ok&&Array.isArray(p.moves)&&p.moves.every(mv=>MOVES[mv]))))throw new Error("形式が違います");
+  return arr}
+ const m=String(t).match(/#party=([A-Za-z0-9_-]+)/);const h=m?m[1]:String(t).trim();
  let b64=h.replace(/-/g,"+").replace(/_/g,"/");while(b64.length%4)b64+="=";
  const bin=atob(b64);const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));
- const arr=JSON.parse(new TextDecoder().decode(bytes));
+ let arr;if(hp.get("p3")){arr=decodePartyText("#p3="+h)}else{arr=JSON.parse(new TextDecoder().decode(bytes))}if(arr.length&&Array.isArray(arr[0]))arr=arr.map(a=>({name:a[0],mega:a[1],ability:a[2],item:a[3],nature:a[4],sp:a[5],moves:a[6],hpPct:100}));
  const names=new Set(POKEMON.map(p=>p[0]));
  if(!(Array.isArray(arr)&&arr.length===6&&arr.every(p=>p&&names.has(p.name)&&Array.isArray(p.sp)&&p.sp.length===6&&validateSP(p.sp).ok&&Array.isArray(p.moves)&&p.moves.length===4&&p.moves.every(mv=>MOVES[mv]))))throw new Error("形式が違います");
  return arr}
 $("party-import-btn").onclick=()=>{try{party=decodePartyText($("party-import-text").value);saveAll();renderParty();
  $("party-import-status").textContent="取り込みました: "+party.map(p=>p.name).join(" / ")}
  catch(e){$("party-import-status").textContent="取り込めませんでした。リンク全体が貼れているか確認してください。"}};
-$("party-copy-link").onclick=async()=>{const bytes=new TextEncoder().encode(JSON.stringify(party));let bin="";bytes.forEach(b=>bin+=String.fromCharCode(b));
- const url=location.origin+location.pathname+"#party="+btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+$("party-copy-link").onclick=async()=>{const megaKeys=Object.keys(MEGA),moveKeys=Object.keys(MOVES),natKeys=Object.keys(NATURES);
+ const by=[];for(const p of party){by.push(POKEMON.findIndex(x=>x[0]===p.name),p.mega?megaKeys.indexOf(p.mega)+1:0,ABILITIES.indexOf(p.ability),ITEMS.indexOf(p.item),natKeys.indexOf(p.nature),...p.sp,...p.moves.map(m=>moveKeys.indexOf(m)))}
+ let bin="";by.forEach(b=>bin+=String.fromCharCode(b));
+ const url=location.origin+location.pathname+"#p3="+btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
  try{await navigator.clipboard.writeText(url);alert("構築リンクをコピーしました。リンクを知っている人は構築を見られるので、他人に送らないでください。")}
  catch(e){prompt("このリンクをコピーしてください（他人に送らないこと）",url)}};
 $("party-load-self").onclick=()=>{state.self=blankSide(party[+$("party-slot").value]);renderSides();switchTab("board")};

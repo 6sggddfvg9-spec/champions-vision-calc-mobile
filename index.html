@@ -53,7 +53,9 @@ canvas#pipc{display:none}.small{font-size:12px;color:var(--mut);line-height:1.55
 <section id="tab-party" class="tab"><div class="card"><h2>マイパーティ（最大6体）</h2>
  <div id="party-list"></div><h3>編集</h3><label>枠</label><select id="party-slot"></select><div id="party-edit"></div>
  <div class="row"><button class="pri" id="party-save">この枠に保存</button><button id="party-load-self">自分側へロード</button><button id="party-copy-link">構築リンクをコピー</button></div>
- <p class="small">localStorageに自動保存します。構築はこの端末にだけ保存され、公開コードには含まれません。</p></div></section>
+ <p class="small">localStorageに自動保存します。構築はこの端末にだけ保存され、公開コードには含まれません。</p>
+ <h3>構築リンクから取り込む</h3><label>構築リンクを貼り付け</label><input id="party-import-text" placeholder="https://...#party=...">
+ <div class="row"><button id="party-import-btn">取り込む</button></div><div id="party-import-status" class="small"></div></div></section>
 <section id="tab-settings" class="tab"><div class="card"><h2>設定</h2>
  <label>Gemini APIキー（この端末のlocalStorageのみ）</label><input id="apikey" type="password" autocomplete="off" placeholder="AIza... / AQ....">
  <label>モデル名</label><input id="model" value="gemini-3.8-flash">
@@ -243,7 +245,7 @@ function blankSide(p){return{...JSON.parse(JSON.stringify(p)),rankA:0,rankB:0,ra
 
 // 構築インポート: URLフラグメント(#party=...)はサーバーへ送信されない。取り込んだら即座にURLから消す。
 (function(){try{const h=new URLSearchParams(location.hash.slice(1)).get("party");if(!h)return;
- const bin=atob(h.replace(/-/g,"+").replace(/_/g,"/"));const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));
+ let b64=h.replace(/-/g,"+").replace(/_/g,"/");while(b64.length%4)b64+="=";const bin=atob(b64);const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));
  const arr=JSON.parse(new TextDecoder().decode(bytes));
  const names=new Set(POKEMON.map(p=>p[0]));
  const ok=Array.isArray(arr)&&arr.length===6&&arr.every(p=>p&&names.has(p.name)&&Array.isArray(p.sp)&&p.sp.length===6&&validateSP(p.sp).ok&&Array.isArray(p.moves)&&p.moves.length===4&&p.moves.every(mv=>MOVES[mv]));
@@ -316,6 +318,17 @@ $("party-save").onclick=()=>{const i=+$("party-slot").value;const sp=[0,1,2,3,4,
  party[i]={name:$("pe-name").value,mega:$("pe-mega").value.trim(),nature:$("pe-nature").value,ability:$("pe-ability").value,item:$("pe-item").value,sp,moves:[0,1,2,3].map(j=>$("pe-move"+j).value),hpPct:100};
  saveAll();renderParty();$("party-slot").value=i;renderPartyEdit()};
 
+
+function decodePartyText(t){const m=String(t).match(/#party=([A-Za-z0-9_-]+)/);const h=m?m[1]:String(t).trim();
+ let b64=h.replace(/-/g,"+").replace(/_/g,"/");while(b64.length%4)b64+="=";
+ const bin=atob(b64);const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));
+ const arr=JSON.parse(new TextDecoder().decode(bytes));
+ const names=new Set(POKEMON.map(p=>p[0]));
+ if(!(Array.isArray(arr)&&arr.length===6&&arr.every(p=>p&&names.has(p.name)&&Array.isArray(p.sp)&&p.sp.length===6&&validateSP(p.sp).ok&&Array.isArray(p.moves)&&p.moves.length===4&&p.moves.every(mv=>MOVES[mv]))))throw new Error("形式が違います");
+ return arr}
+$("party-import-btn").onclick=()=>{try{party=decodePartyText($("party-import-text").value);saveAll();renderParty();
+ $("party-import-status").textContent="取り込みました: "+party.map(p=>p.name).join(" / ")}
+ catch(e){$("party-import-status").textContent="取り込めませんでした。リンク全体が貼れているか確認してください。"}};
 $("party-copy-link").onclick=async()=>{const bytes=new TextEncoder().encode(JSON.stringify(party));let bin="";bytes.forEach(b=>bin+=String.fromCharCode(b));
  const url=location.origin+location.pathname+"#party="+btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
  try{await navigator.clipboard.writeText(url);alert("構築リンクをコピーしました。リンクを知っている人は構築を見られるので、他人に送らないでください。")}
